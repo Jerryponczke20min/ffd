@@ -1,0 +1,13 @@
+name: Rangi
+version: 1.0.0
+main: pl.rangi.Rangi
+api-version: '1.21'
+softdepend: [BosyBoard]
+commands:
+  rangi:
+    description: Nadawanie rang
+    usage: /rangi ustaw <gracz> <ranga> | /rangi lista
+    permission: rangi.admin
+permissions:
+  rangi.admin:
+    default: op

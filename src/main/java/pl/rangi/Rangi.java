@@ -1,0 +1,147 @@
+package pl.rangi;
+
+import io.papermc.paper.event.player.AsyncChatEvent;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.OfflinePlayer;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.scoreboard.Scoreboard;
+import org.bukkit.scoreboard.Team;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+
+public final class Rangi extends JavaPlugin implements Listener {
+
+    /** nametag = plakietka widoczna nad głową i na TAB (tylko ekipa); na czacie mają ją wszyscy. */
+    private record Ranga(String id, char znak, boolean nametag, NamedTextColor czat) {
+        Component plakietka() { return Component.text(String.valueOf(znak), NamedTextColor.WHITE); }
+    }
+
+    // kolejność = hierarchia (tak też sortuje się TAB)
+    private static final List<Ranga> RANGI = List.of(
+            new Ranga("owner", '\uE020', true, NamedTextColor.DARK_RED),
+            new Ranga("coowner", '\uE030', true, NamedTextColor.RED),
+            new Ranga("headadmin", '\uE021', true, NamedTextColor.RED),
+            new Ranga("admin", '\uE022', true, NamedTextColor.RED),
+            new Ranga("jradmin", '\uE023', true, NamedTextColor.RED),
+            new Ranga("technik", '\uE032', true, NamedTextColor.YELLOW),
+            new Ranga("mod", '\uE024', true, NamedTextColor.GREEN),
+            new Ranga("jrmod", '\uE025', true, NamedTextColor.GREEN),
+            new Ranga("chatmod", '\uE031', true, NamedTextColor.AQUA),
+            new Ranga("helper", '\uE026', true, NamedTextColor.AQUA),
+            new Ranga("tworca", '\uE027', false, NamedTextColor.LIGHT_PURPLE),
+            new Ranga("mediaplus", '\uE028', false, NamedTextColor.LIGHT_PURPLE),
+            new Ranga("media", '\uE029', false, NamedTextColor.LIGHT_PURPLE),
+            new Ranga("lgvip", '\uE00A', false, NamedTextColor.GOLD),
+            new Ranga("vsvip", '\uE009', false, NamedTextColor.GREEN),
+            new Ranga("kvip", '\uE006', false, NamedTextColor.AQUA),
+            new Ranga("svip", '\uE02A', false, NamedTextColor.GOLD),
+            new Ranga("mvip", '\uE02B', false, NamedTextColor.AQUA),
+            new Ranga("vip", '\uE02C', false, NamedTextColor.YELLOW),
+            new Ranga("ziom", '\uE02D', false, NamedTextColor.RED),
+            new Ranga("mikolaj", '\uE02E', false, NamedTextColor.RED),
+            new Ranga("gracz", '\uE033', false, NamedTextColor.WHITE));
+
+    private static final Map<String, String> SKROTY = Map.of(
+            "cowner", "coowner", "co-owner", "coowner", "tech", "technik", "cmod", "chatmod",
+            "hadmin", "headadmin", "media+", "mediaplus");
+
+    // czat działa w osobnym wątku, stąd mapa współbieżna
+    private final Map<UUID, String> ranks = new ConcurrentHashMap<>();
+
+    @Override
+    public void onEnable() {
+        var data = org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file());
+        for (String key : data.getKeys(false)) ranks.put(UUID.fromString(key), data.getString(key));
+        getServer().getPluginManager().registerEvents(this, this);
+        // co sekundę, bo inne pluginy (np. BosyBoard) dają graczom własne scoreboardy
+        Bukkit.getScheduler().runTaskTimer(this, this::refresh, 1L, 20L);
+    }
+
+    private File file() { return new File(getDataFolder(), "data.yml"); }
+
+    private Ranga rank(UUID id) {
+        String name = ranks.getOrDefault(id, "gracz");
+        return RANGI.stream().filter(r -> r.id().equals(name)).findFirst().orElse(RANGI.get(RANGI.size() - 1));
+    }
+
+    private void refresh() {
+        for (Player target : Bukkit.getOnlinePlayers()) {
+            Ranga r = rank(target.getUniqueId());
+            int order = RANGI.indexOf(r);
+            String team = "r" + (order < 10 ? "0" : "") + order + r.id();
+            Component prefix = r.nametag() ? r.plakietka().append(Component.text(" ")) : Component.empty();
+            for (Player viewer : Bukkit.getOnlinePlayers()) {
+                Scoreboard board = viewer.getScoreboard();
+                Team t = board.getTeam(team);
+                if (t == null) t = board.registerNewTeam(team);
+                t.prefix(prefix);
+                if (!t.hasEntry(target.getName())) t.addEntry(target.getName());
+            }
+        }
+    }
+
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Bukkit.getScheduler().runTaskLater(this, this::refresh, 5L);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onChat(AsyncChatEvent e) {
+        Ranga r = rank(e.getPlayer().getUniqueId());
+        e.renderer((source, name, message, viewer) -> Component.text()
+                .append(r.plakietka())
+                .append(Component.text(" " + source.getName(), NamedTextColor.WHITE))
+                .append(Component.text(": ", NamedTextColor.DARK_GRAY))
+                .append(Component.text().color(r.czat()).append(message))
+                .build());
+    }
+
+    @Override
+    public boolean onCommand(CommandSender s, Command cmd, String label, String[] args) {
+        String ids = String.join(", ", RANGI.stream().map(Ranga::id).toList());
+        if (args.length == 3 && args[0].equalsIgnoreCase("ustaw")) {
+            Player online = Bukkit.getPlayerExact(args[1]);
+            OfflinePlayer target = online != null ? online : Bukkit.getOfflinePlayerIfCached(args[1]);
+            String raw = args[2].toLowerCase(Locale.ROOT);
+            String id = SKROTY.getOrDefault(raw, raw);
+            Ranga r = RANGI.stream().filter(x -> x.id().equals(id)).findFirst().orElse(null);
+            if (target == null || r == null) {
+                s.sendMessage(Component.text("Nie ma takiego gracza lub rangi. Rangi: " + ids, NamedTextColor.RED));
+                return true;
+            }
+            ranks.put(target.getUniqueId(), id);
+            var data = new org.bukkit.configuration.file.YamlConfiguration();
+            ranks.forEach((uuid, rank) -> data.set(uuid.toString(), rank));
+            try { data.save(file()); }
+            catch (IOException ex) { getLogger().severe("Nie można zapisać data.yml: " + ex.getMessage()); }
+            refresh();
+            // ta sama plakietka w linijce "Ranga" na scoreboardzie
+            if (Bukkit.getPluginManager().isPluginEnabled("BosyBoard"))
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bosyboard:ranga " + target.getName() + " &f" + r.znak());
+            s.sendMessage(Component.text("Ustawiono rangę " + id + " dla " + target.getName(), NamedTextColor.GREEN));
+        } else {
+            s.sendMessage(Component.text("/rangi ustaw <gracz> <ranga>", NamedTextColor.YELLOW));
+            s.sendMessage(Component.text("Rangi: " + ids, NamedTextColor.GRAY));
+        }
+        return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender s, Command cmd, String alias, String[] args) {
+        if (args.length == 1) return List.of("ustaw", "lista");
+        if (args.length == 3) return RANGI.stream().map(Ranga::id).filter(x -> x.startsWith(args[2].toLowerCase(Locale.ROOT))).toList();
+        return args.length == 2 ? null : List.of();
+    }
+}
