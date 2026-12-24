@@ -30,16 +30,16 @@ public final class Rangi extends JavaPlugin implements Listener {
 
     // kolejność = hierarchia (tak też sortuje się TAB)
     private static final List<Ranga> RANGI = List.of(
-            new Ranga("owner", '\uE020', true, NamedTextColor.DARK_RED),
-            new Ranga("coowner", '\uE030', true, NamedTextColor.RED),
-            new Ranga("headadmin", '\uE021', true, NamedTextColor.RED),
+            new Ranga("wlasciciel", '\uE020', true, NamedTextColor.DARK_RED),
+            new Ranga("wspolwlasciciel", '\uE030', true, NamedTextColor.RED),
+            new Ranga("glownyadmin", '\uE021', true, NamedTextColor.RED),
             new Ranga("admin", '\uE022', true, NamedTextColor.RED),
-            new Ranga("jradmin", '\uE023', true, NamedTextColor.RED),
+            new Ranga("mlodszyadmin", '\uE023', true, NamedTextColor.RED),
             new Ranga("technik", '\uE032', true, NamedTextColor.YELLOW),
             new Ranga("mod", '\uE024', true, NamedTextColor.GREEN),
-            new Ranga("jrmod", '\uE025', true, NamedTextColor.GREEN),
-            new Ranga("chatmod", '\uE031', true, NamedTextColor.AQUA),
-            new Ranga("helper", '\uE026', true, NamedTextColor.AQUA),
+            new Ranga("mlodszymod", '\uE025', true, NamedTextColor.GREEN),
+            new Ranga("czatmod", '\uE031', true, NamedTextColor.AQUA),
+            new Ranga("pomocnik", '\uE026', true, NamedTextColor.AQUA),
             new Ranga("tworca", '\uE027', false, NamedTextColor.LIGHT_PURPLE),
             new Ranga("mediaplus", '\uE028', false, NamedTextColor.LIGHT_PURPLE),
             new Ranga("media", '\uE029', false, NamedTextColor.LIGHT_PURPLE),
@@ -53,9 +53,25 @@ public final class Rangi extends JavaPlugin implements Listener {
             new Ranga("mikolaj", '\uE02E', false, NamedTextColor.RED),
             new Ranga("gracz", '\uE033', false, NamedTextColor.WHITE));
 
-    private static final Map<String, String> SKROTY = Map.of(
-            "cowner", "coowner", "co-owner", "coowner", "tech", "technik", "cmod", "chatmod",
-            "hadmin", "headadmin", "media+", "mediaplus");
+    /** Skróty, polskie znaki i dawne angielskie nazwy. */
+    private static final Map<String, String> SKROTY = Map.ofEntries(
+            Map.entry("owner", "wlasciciel"),
+            Map.entry("coowner", "wspolwlasciciel"),
+            Map.entry("headadmin", "glownyadmin"),
+            Map.entry("jradmin", "mlodszyadmin"),
+            Map.entry("jrmod", "mlodszymod"),
+            Map.entry("chatmod", "czatmod"),
+            Map.entry("helper", "pomocnik"),
+            Map.entry("cowner", "wspolwlasciciel"),
+            Map.entry("co-owner", "wspolwlasciciel"),
+            Map.entry("hadmin", "glownyadmin"),
+            Map.entry("cmod", "czatmod"),
+            Map.entry("tech", "technik"),
+            Map.entry("media+", "mediaplus"),
+            Map.entry("właściciel", "wlasciciel"),
+            Map.entry("współwłaściciel", "wspolwlasciciel"),
+            Map.entry("twórca", "tworca"),
+            Map.entry("mikołaj", "mikolaj"));
 
     // czat działa w osobnym wątku, stąd mapa współbieżna
     private final Map<UUID, String> ranks = new ConcurrentHashMap<>();
@@ -72,7 +88,8 @@ public final class Rangi extends JavaPlugin implements Listener {
     private File file() { return new File(getDataFolder(), "data.yml"); }
 
     private Ranga rank(UUID id) {
-        String name = ranks.getOrDefault(id, "gracz");
+        String zapisana = ranks.getOrDefault(id, "gracz");
+        String name = SKROTY.getOrDefault(zapisana, zapisana); // rangi nadane przed tłumaczeniem
         return RANGI.stream().filter(r -> r.id().equals(name)).findFirst().orElse(RANGI.get(RANGI.size() - 1));
     }
 
