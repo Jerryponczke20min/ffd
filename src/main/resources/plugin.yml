@@ -2,7 +2,7 @@ name: Rangi
 version: 1.0.0
 main: pl.rangi.Rangi
 api-version: '1.21'
-softdepend: [BosyBoard]
+softdepend: [BosyBoard, TAB]
 commands:
   rangi:
     description: Nadawanie rang

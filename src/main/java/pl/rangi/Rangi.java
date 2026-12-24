@@ -92,20 +92,37 @@ public final class Rangi extends JavaPlugin implements Listener {
         }
     }
 
-    @EventHandler
-    public void onJoin(PlayerJoinEvent e) {
-        Bukkit.getScheduler().runTaskLater(this, this::refresh, 5L);
+    /** Plugin TAB sam rysuje nicki, więc plakietkę trzeba podać także jemu. */
+    private void tab(String nick, Ranga r) {
+        if (!Bukkit.getPluginManager().isPluginEnabled("TAB")) return;
+        String prefix = r.nametag() ? " &f" + r.znak() + "&r" : ""; // pusta wartość usuwa prefix
+        for (String pole : List.of("tagprefix", "tabprefix"))
+            Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "tab:tab player " + nick + " " + pole + prefix);
     }
 
-    @EventHandler(priority = EventPriority.HIGH)
+    @EventHandler
+    public void onJoin(PlayerJoinEvent e) {
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            refresh();
+            if (e.getPlayer().isOnline()) tab(e.getPlayer().getName(), rank(e.getPlayer().getUniqueId()));
+        }, 20L);
+    }
+
+    /**
+     * Wysyłamy czat jako zwykłą wiadomość serwera (bez podpisu),
+     * żeby klient nie pokazywał "Chat validation error".
+     */
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onChat(AsyncChatEvent e) {
         Ranga r = rank(e.getPlayer().getUniqueId());
-        e.renderer((source, name, message, viewer) -> Component.text()
+        Component linia = Component.text()
                 .append(r.plakietka())
-                .append(Component.text(" " + source.getName(), NamedTextColor.WHITE))
+                .append(Component.text(" " + e.getPlayer().getName(), NamedTextColor.WHITE))
                 .append(Component.text(": ", NamedTextColor.DARK_GRAY))
-                .append(Component.text().color(r.czat()).append(message))
-                .build());
+                .append(Component.text().color(r.czat()).append(e.message()))
+                .build();
+        e.setCancelled(true);
+        e.viewers().forEach(v -> v.sendMessage(linia)); // konsola też jest wśród odbiorców
     }
 
     @Override
@@ -127,6 +144,7 @@ public final class Rangi extends JavaPlugin implements Listener {
             try { data.save(file()); }
             catch (IOException ex) { getLogger().severe("Nie można zapisać data.yml: " + ex.getMessage()); }
             refresh();
+            tab(target.getName(), r);
             // ta sama plakietka w linijce "Ranga" na scoreboardzie
             if (Bukkit.getPluginManager().isPluginEnabled("BosyBoard"))
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), "bosyboard:ranga " + target.getName() + " &f" + r.znak());
